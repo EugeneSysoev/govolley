@@ -1,3 +1,4 @@
+import { LevelChangeService } from './level-change.service.js';
 import {
   Controller,
   Patch,
@@ -13,6 +14,7 @@ import {
   FileTypeValidator,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { ChangeLevelSchema } from '@govolley/shared-types';
 import { z } from 'zod';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { UsersService } from './users.service.js';
@@ -28,7 +30,26 @@ type AuthenticatedRequest = Request & { user: Express.User };
 @Controller('users')
 @UseGuards(JwtAuthGuard)
 export class UsersController {
-  constructor(private readonly usersService: UsersService) {}
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly levels: LevelChangeService,
+  ) {}
+
+  @Patch(':userId/skill-level')
+  @UseGuards(TrainingManagerGuard)
+  async changeLevel(
+    @Req() req: AuthenticatedRequest,
+    @Param('userId') id: string,
+    @Body() body: unknown,
+  ) {
+    const skillLevel = await this.levels.change(
+      req.user.id,
+      validate(z.coerce.number().int().positive().max(2147483647), id),
+      validate(ChangeLevelSchema, body),
+    );
+    return { skillLevel };
+  }
+
   @Patch('profile')
   @UseInterceptors(
     FileInterceptor('image', {

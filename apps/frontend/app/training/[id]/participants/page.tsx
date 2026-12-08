@@ -4,9 +4,9 @@ import { useParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { z } from 'zod';
-import { ParticipantActionSchema, ParticipantResponseSchema, type Participant } from '@govolley/shared-types';
+import { AssignedLevelSchema, ChangeLevelSchema, ParticipantActionSchema, ParticipantResponseSchema, type Participant } from '@govolley/shared-types';
 import { api } from '@/lib/api';
-import { formatSchoolDate, SCHOOL_TIME_LABEL } from '@/lib/training-display';
+import { LEVEL_LABELS, formatSchoolDate, SCHOOL_TIME_LABEL } from '@/lib/training-display';
 
 const labels: Record<string,string> = { UNMARKED: 'Не отмечено', ATTENDED: 'Посетил', NO_SHOW: 'Неявка', UNKNOWN: 'Нет сведений', true: 'Получена', false: 'Не получена' };
 const name = (user: Participant['user'] | Participant['history'][number]['actor']) => [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || `Ученик #${user.id}`;
@@ -18,6 +18,7 @@ export default function ParticipantsPage() {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [attendance, setAttendance] = useState('UNMARKED');
+  const [level, setLevel] = useState('NOT_SET');
   const [cash, setCash] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -34,14 +35,23 @@ export default function ParticipantsPage() {
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [id, canManage, session?.accessToken]);
-  useEffect(() => { setAttendance(selected?.attendanceStatus ?? 'UNMARKED'); setCash(selected?.cashReceived === true); setReason(''); pending.current = null; }, [selected]);
-  async function save(field: 'ATTENDANCE'|'CASH_PAYMENT') {
+  useEffect(() => { setLevel(selected?.user.skillLevel ?? 'NOT_SET'); setAttendance(selected?.attendanceStatus ?? 'UNMARKED'); setCash(selected?.cashReceived === true); setReason(''); pending.current = null; }, [selected]);
+  async function save(field: 'ATTENDANCE'|'CASH_PAYMENT'|'LEVEL') {
     if (!selected || !session?.accessToken || saving) return;
-    const value = field === 'ATTENDANCE' ? attendance : cash;
+    const value = field === 'LEVEL' ? level : field === 'ATTENDANCE' ? attendance : cash;
     const signature = JSON.stringify({ bookingId: selected.id, field, value, reason: reason.trim() });
     if (pending.current?.signature !== signature) pending.current = { signature, requestId: crypto.randomUUID() };
     setSaving(true); setError('');
     try {
+      if (field === 'LEVEL') {
+        const body = ChangeLevelSchema.parse({ skillLevel: value, reason, requestId: pending.current.requestId });
+        const result = await api(`/users/${selected.user.id}/skill-level`, z.object({ skillLevel: AssignedLevelSchema }), { method: 'PATCH', body: JSON.stringify(body) }, session.accessToken);
+        setParticipants((list) => list.map((item) => item.user.id === selected.user.id
+          ? { ...item, user: { ...item.user, skillLevel: result.skillLevel } }
+          : item));
+        pending.current = null;
+        return;
+      }
       const body = ParticipantActionSchema.parse({ field, value, reason, requestId: pending.current.requestId });
       const updated = await api(`/training/${id}/participants/${selected.id}`, ParticipantResponseSchema, { method: 'PATCH', body: JSON.stringify(body) }, session.accessToken);
       setParticipants((list) => list.map((item) => item.id === updated.id ? updated : item));
@@ -64,12 +74,21 @@ export default function ParticipantsPage() {
         <h2 className="text-xl">{name(selected.user)} · #{selected.user.id}</h2>
         <p>Запись: {selected.status === 'CONFIRMED' ? 'Подтверждена' : 'Отменена'} · {selected.kind === 'SINGLE_CASH' ? `${selected.cashPrice} ฿ на месте` : 'Прежняя запись, условие оплаты не подтверждено'}</p>
         <p>Посещение: {labels[selected.attendanceStatus]} · Оплата: {selected.paymentStatus === 'PAID' ? 'получена' : selected.paymentStatus === 'UNPAID' ? 'не получена' : 'нет подтверждения'}</p>
+        <p>Уровень ученика: {LEVEL_LABELS[selected.user.skillLevel]}</p>
+        {selected.user.skillLevel === 'NOT_SET' ? <p>Сначала ученик должен пройти анкету.</p> : (
+          <label className="block">Новый уровень
+            <select aria-label="Новый уровень" value={level} onChange={(event) => setLevel(event.target.value)} className="block bg-black border border-white/40 p-3 mt-2">
+              {AssignedLevelSchema.options.map((value) => <option key={value} value={value}>{LEVEL_LABELS[value]}</option>)}
+            </select>
+          </label>
+        )}
         <label className="block">Посещение<select aria-label="Посещение" value={attendance} onChange={(e) => setAttendance(e.target.value)} className="block bg-black border border-white/40 p-3 mt-2">
           {['UNMARKED','ATTENDED','NO_SHOW'].map((value) => <option key={value} value={value}>{labels[value]}</option>)}
         </select></label>
         <label className="block"><input type="checkbox" checked={cash} onChange={(e) => setCash(e.target.checked)} /> Разовая оплата получена</label>
         <label className="block">Основание изменения<textarea aria-label="Основание изменения" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} className="block bg-black border border-white/40 p-3 w-full mt-2" /></label>
         <div className="flex gap-4 flex-wrap">
+          {selected.user.skillLevel !== 'NOT_SET' && <button disabled={saving || !reason.trim() || level === selected.user.skillLevel} onClick={() => void save('LEVEL')} className="border px-4 py-3 disabled:opacity-40">Изменить уровень</button>}
           <button disabled={saving || !reason.trim() || attendance === selected.attendanceStatus} onClick={() => void save('ATTENDANCE')} className="border px-4 py-3 disabled:opacity-40">Сохранить посещение</button>
           <button disabled={saving || !reason.trim() || cash === selected.cashReceived} onClick={() => void save('CASH_PAYMENT')} className="border px-4 py-3 disabled:opacity-40">Сохранить оплату</button>
         </div>

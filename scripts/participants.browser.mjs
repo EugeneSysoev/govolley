@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { startBrowserRuntime } from './browser-runtime.mjs';
 const { expect } = createRequire(new URL('../apps/frontend/package.json', import.meta.url))('@playwright/test');
 
-const runtime = await startBrowserRuntime({ backendPort: 55960, frontendPort: 55961, secret: 'participants-browser-only-secret' });
+const runtime = await startBrowserRuntime({ backendPort: Number(process.env.TEST_BACKEND_PORT || 55960), frontendPort: Number(process.env.TEST_FRONTEND_PORT || 55961), secret: 'participants-browser-only-secret' });
 const { base, db, browser, sessions } = runtime;
 const users = [], trainings = [], sessionIds = [];
 try {
@@ -54,7 +54,13 @@ try {
   assert.deepEqual(audits.map((item) => [item.oldValue, item.newValue]), [['UNMARKED','NO_SHOW'],['UNKNOWN','true'],['NO_SHOW','ATTENDED'],['true','false']]);
   await page.getByLabel('Ученик', { exact: true }).selectOption(String(legacy.id));
   await page.getByText('Посещение: Не отмечено · Оплата: нет подтверждения', { exact: true }).waitFor();
+  await page.getByLabel('Новый уровень').selectOption('INTERMEDIATE');
+  await page.getByLabel('Основание изменения').fill('Уверенная подача');
+  await page.getByRole('button', { name: 'Изменить уровень' }).click();
+  await page.getByText('Уровень ученика: Средний', { exact: true }).waitFor();
   await page.reload();
+  await page.getByLabel('Ученик', { exact: true }).selectOption(String(legacy.id));
+  await page.getByText('Уровень ученика: Средний', { exact: true }).waitFor();
   await page.getByLabel('Ученик', { exact: true }).selectOption(String(booking.id));
   await page.getByText('Оплата была отмечена ошибочно', { exact: true }).waitFor();
   assert.equal((await db.user.findUniqueOrThrow({ where: { id: learner.id } })).balance, 0);
@@ -62,6 +68,7 @@ try {
 } finally {
   await runtime.close(async () => {
     await db.authSession.deleteMany({ where: { id: { in: sessionIds } } });
+    await db.skillLevelChange.deleteMany({ where: { learnerId: { in: users } } });
     await db.training.deleteMany({ where: { id: { in: trainings } } });
     await db.user.deleteMany({ where: { id: { in: users } } });
   });

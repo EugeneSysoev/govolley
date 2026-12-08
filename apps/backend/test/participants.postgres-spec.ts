@@ -60,6 +60,7 @@ describe('Staff participants over HTTP with PostgreSQL', () => {
   });
   afterAll(async () => {
     if (db) {
+      await db.skillLevelChange.deleteMany({ where: { learnerId: { in: userIds } } });
       await db.training.deleteMany({ where: { id: { in: trainingIds } } });
       await db.user.deleteMany({ where: { id: { in: userIds } } });
     }
@@ -96,6 +97,24 @@ describe('Staff participants over HTTP with PostgreSQL', () => {
     });
     return { learner, t, booking, path: `/api/training/${t.id}/participants` };
   }
+  it('changes the learner level, leaving the paid booking and verification intact', async () => {
+    const coach = await account('COACH');
+    const { learner, booking, path } = await fixture();
+    const paid = await db.booking.update({
+      where: { id: booking.id }, data: { cashReceived: true },
+    });
+    await request(server)
+      .patch(`/api/users/${learner.id}/skill-level`)
+      .auth(coach.token, { type: 'bearer' })
+      .send({ requestId: randomUUID(), skillLevel: 'ADVANCED', reason: 'Проверка техники' })
+      .expect(200);
+    const profile = await request(server).get('/api/users/profile')
+      .auth(learner.token, { type: 'bearer' }).expect(200);
+    expect(profile.body).toMatchObject({ skillLevel: 'ADVANCED', isLevelVerified: false });
+    const list = await request(server).get(path).auth(coach.token, { type: 'bearer' }).expect(200);
+    expect(list.body).toMatchObject([{ user: { skillLevel: 'ADVANCED' }, paymentStatus: 'PAID' }]);
+    expect(await db.booking.findUnique({ where: { id: booking.id } })).toEqual(paid);
+  });
   it('allows a coach to select a learner on another coach group without exposing accounting credentials', async () => {
     const coach = await account('COACH');
     const { learner, path, booking } = await fixture();
