@@ -59,6 +59,8 @@ model User {
   authSessions    AuthSession[]
   bookingAudits   BookingAudit[]
   notifications   Notification[]
+  packages        PackageActivation[] @relation("StudentPackages")
+  activations     PackageActivation[] @relation("StaffActivations")
 
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
@@ -178,4 +180,20 @@ model Notification {
 
   @@unique([bookingId, kind])
   @@index([status, nextAttemptAt, leaseUntil])
+}
+
+model PackageActivation {
+  id        Int      @id @default(autoincrement())
+  studentId Int
+  actorId   Int
+  requestId String   @db.Uuid
+  sessions  Int
+  paidBaht  Int
+  reason    String
+  createdAt DateTime @default(now())
+  student   User     @relation("StudentPackages", fields: [studentId], references: [id])
+  actor     User     @relation("StaffActivations", fields: [actorId], references: [id])
+
+  @@unique([actorId, requestId])
+  @@index([studentId, id])
 }
