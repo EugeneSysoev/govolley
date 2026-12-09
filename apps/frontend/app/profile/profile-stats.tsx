@@ -1,18 +1,10 @@
 "use client";
-
-const skillLevelLabels: Record<string, string> = {
-  NOT_SET: "Не указан",
-  BEGINNER: "Новичок",
-  INTERMEDIATE: "Средний",
-  ADVANCED: "Продвинутый",
-};
+import type { ProfileUser } from "./profile-types";
+import { LEVEL_LABELS } from '@/lib/training-display';
 
 interface ProfileStatsProps {
-  user: any;
+  user?: ProfileUser;
   userRole: string;
-  isEditing: boolean;
-  formData: any; // не используется, но оставлено для совместимости
-  setFormData: (data: any) => void; // не используется
   onVerify: () => void;
   isVerifying: boolean;
 }
@@ -30,7 +22,7 @@ export function ProfileStats({
   );
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-8 border-t border-white/10 pt-8">
+    <div className="mt-8 border-t border-white/10 pt-8">
       <div className="flex flex-col border-l border-white/30 pl-4 py-1">
         <div className="flex items-center justify-between mb-2">
           <InfoLabel>Уровень игры</InfoLabel>
@@ -43,7 +35,7 @@ export function ProfileStats({
 
         {/* Всегда показываем уровень без возможности редактирования */}
         <span className="truncate font-bold uppercase drop-shadow-md/50 tracking-wider text-[clamp(1rem,2vw,1.2rem)] text-white">
-          {skillLevelLabels[user?.skillLevel] || "—"}
+          {LEVEL_LABELS[user?.skillLevel ?? "NOT_SET"]}
         </span>
 
         {(userRole === "COACH" || userRole === "ADMIN") &&
@@ -58,12 +50,6 @@ export function ProfileStats({
           )}
       </div>
 
-      <div className="flex flex-col border-l border-white/30 pl-4 py-1">
-        <InfoLabel>Баланс тренировок</InfoLabel>
-        <span className="font-bold uppercase drop-shadow-md/50 tracking-wider text-[clamp(1.5rem,3vw,2rem)] text-brand-lime leading-none mt-1">
-          {user?.balance || 0}
-        </span>
-      </div>
     </div>
   );
 }
