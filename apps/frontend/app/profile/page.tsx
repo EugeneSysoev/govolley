@@ -9,6 +9,7 @@ import GlobalBackground from "@/components/background/global-background";
 
 // Импорт компонентов профиля
 import { ProfileHeader } from "./profile-header";
+import { ProfilePackages } from "./profile-packages";
 import { ProfileStats } from "./profile-stats";
 import { ProfileBookings } from "./profile-bookings";
 import { PhotoModal } from "./photo-modal";
@@ -228,11 +229,18 @@ export default function ProfilePage() {
               </Link>
             )}
             {(profile?.role === 'ADMIN' || profile?.role === 'COACH') && (
-              <Link href="/staff/notifications" className="mt-6 text-brand-lime underline text-center">
-                Telegram-уведомления
-              </Link>
+              <>
+                <Link href="/staff/packages" className="mt-6 text-brand-lime underline text-center">
+                  Абонементы учеников
+                </Link>
+                <Link href="/staff/notifications" className="mt-6 text-brand-lime underline text-center">
+                  Telegram-уведомления
+                </Link>
+              </>
             )}
           </motion.div>
+
+          {accessToken && <ProfilePackages token={accessToken} />}
 
           {/* Секция бронирований */}
           <div className="mt-8">

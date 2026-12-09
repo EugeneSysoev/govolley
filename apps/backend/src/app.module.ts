@@ -1,3 +1,4 @@
+import { PackagesModule } from './packages/packages.module.js';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ServeStaticModule } from '@nestjs/serve-static';
@@ -19,6 +20,7 @@ import { StaffParticipantsModule } from './participants/staff-participants.modul
     UserModule,
     TrainingModule,
     StaffParticipantsModule,
+    PackagesModule,
     BotModule,
 
     ScheduleModule.forRoot(),

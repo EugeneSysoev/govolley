@@ -22,7 +22,7 @@ export function ProfileStats({
   );
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mt-8 border-t border-white/10 pt-8">
+    <div className="mt-8 border-t border-white/10 pt-8">
       <div className="flex flex-col border-l border-white/30 pl-4 py-1">
         <div className="flex items-center justify-between mb-2">
           <InfoLabel>Уровень игры</InfoLabel>
@@ -50,12 +50,6 @@ export function ProfileStats({
           )}
       </div>
 
-      <div className="flex flex-col border-l border-white/30 pl-4 py-1">
-        <InfoLabel>Баланс тренировок</InfoLabel>
-        <span className="font-bold uppercase drop-shadow-md/50 tracking-wider text-[clamp(1.5rem,3vw,2rem)] text-brand-lime leading-none mt-1">
-          {user?.balance || 0}
-        </span>
-      </div>
     </div>
   );
 }

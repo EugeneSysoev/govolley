@@ -14,8 +14,8 @@ const migrations = new URL('prisma/migrations/', backend);
 const entries = await readdir(migrations, { withFileTypes: true });
 const migrationCount = entries.filter((entry) => entry.isDirectory()).length;
 const issue = process.env.TEST_MIGRATION_ISSUE || 'issue5';
-if (!['issue5', 'issue6'].includes(issue)) throw new Error('Unsupported migration acceptance issue');
-const cutoff = issue === 'issue6' ? '20261022000600' : '20261022000000';
+if (!['issue5', 'issue6', 'issue9'].includes(issue)) throw new Error('Unsupported migration acceptance issue');
+const cutoff = issue === 'issue9' ? '20261208000900' : issue === 'issue6' ? '20261022000600' : '20261022000000';
 const baseline = new URL(`.mvp-local/booking-migrations-${randomUUID()}/`, root);
 await mkdir(baseline, { recursive: true });
 for (const entry of entries) {
@@ -58,12 +58,15 @@ for (const [kind, variable] of [['empty', 'TEST_EMPTY_DATABASE_URL'], ['legacy',
     }
     deploy(url, new URL('prisma.config.ts', backend));
     assert.equal((await db.query('SELECT count(*)::int AS count FROM "_prisma_migrations" WHERE finished_at IS NOT NULL')).rows[0].count, migrationCount);
+    if (issue === 'issue9') {
+      assert.equal((await db.query('SELECT count(*)::int AS count FROM "PackageActivation"')).rows[0].count, 0);
+    }
     if (before) {
       assert.deepEqual((await db.query('SELECT id,"userId","trainingId",status,"paymentType","createdAt","updatedAt" FROM "Booking" ORDER BY id')).rows, before);
       const rows = (await db.query('SELECT kind,"cashPrice","requestId","cancelledAt","cancellationTiming" FROM "Booking"')).rows;
       assert.deepEqual(rows, Array.from({ length: 2 }, () => ({ kind: 'LEGACY', cashPrice: null, requestId: null, cancelledAt: null, cancellationTiming: null })));
       assert.equal((await db.query('SELECT balance FROM "User" WHERE balance <> 0')).rowCount, 0);
-      if (issue === 'issue6') {
+      if (issue === 'issue6' || issue === 'issue9') {
         assert.deepEqual((await db.query('SELECT "attendanceStatus", "cashReceived" FROM "Booking" ORDER BY id')).rows,
           Array.from({ length: 2 }, () => ({ attendanceStatus: 'UNMARKED', cashReceived: null })));
         assert.equal((await db.query('SELECT count(*)::int AS count FROM "BookingAudit"')).rows[0].count, 0);

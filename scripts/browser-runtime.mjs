@@ -55,8 +55,9 @@ export async function startBrowserRuntime({ backendPort, frontendPort, secret })
   const { UserModule } = await import(new URL('apps/backend/dist/src/user/user.module.js', root));
   const { TrainingModule } = await import(new URL('apps/backend/dist/src/training/training.module.js', root));
   const { StaffParticipantsModule } = await import(new URL('apps/backend/dist/src/participants/staff-participants.module.js', root));
+  const { PackagesModule } = await import(new URL('apps/backend/dist/src/packages/packages.module.js', root));
   class BrowserModule {}
-  Module({ imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), PrismaModule, AuthModule, UserModule, TrainingModule, StaffParticipantsModule] })(BrowserModule);
+  Module({ imports: [ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true }), PrismaModule, AuthModule, UserModule, TrainingModule, StaffParticipantsModule, PackagesModule] })(BrowserModule);
   let app;
   let db;
   let frontend;
