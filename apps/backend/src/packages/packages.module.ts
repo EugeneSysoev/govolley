@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Module, Param, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Module,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { ActivatePackageSchema } from '@govolley/shared-types';
 import { z } from 'zod';
@@ -33,10 +42,22 @@ class PackagesController {
 
   @Post('students/:id')
   @UseGuards(TrainingManagerGuard)
-  activate(@Req() req: Request & { user: Express.User }, @Param('id') student: string, @Body() body: unknown) {
-    return this.packages.activate(req.user.id, validate(id, student), validate(ActivatePackageSchema, body));
+  activate(
+    @Req() req: Request & { user: Express.User },
+    @Param('id') student: string,
+    @Body() body: unknown,
+  ) {
+    return this.packages.activate(
+      req.user.id,
+      validate(id, student),
+      validate(ActivatePackageSchema, body),
+    );
   }
 }
 
-@Module({ imports: [PrismaModule], providers: [PackagesService], controllers: [PackagesController] })
+@Module({
+  imports: [PrismaModule],
+  providers: [PackagesService],
+  controllers: [PackagesController],
+})
 export class PackagesModule {}

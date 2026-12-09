@@ -32,4 +32,3 @@ import { StaffParticipantsModule } from './participants/staff-participants.modul
   ],
 })
 export class AppModule {}
-
