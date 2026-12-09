@@ -22,6 +22,11 @@ function pendingPurchase(key: string) {
   return stored ? ActivatePackageSchema.parse(JSON.parse(stored)) : null;
 }
 
+function clearPurchase(key: string, requestId: string) {
+  // A previous student view can finish after a retry and a new purchase.
+  if (pendingPurchase(key)?.requestId === requestId) sessionStorage.removeItem(key);
+}
+
 function StudentAccount({ token, studentId, actorId }: { token: string; studentId: string; actorId: string }) {
   const path = directory + '/' + studentId;
   const { data, error, reload } = usePackageData(path, history, token);
@@ -34,22 +39,23 @@ function StudentAccount({ token, studentId, actorId }: { token: string; studentI
 
   async function activate() {
     if (busy || (!paid && !pending)) return;
+    let action: ActivatePackage | null = pending;
     setBusy(true);
     setMessage('');
     try {
       // A lost response must not turn a retry, even after reload, into a second purchase.
-      const action: ActivatePackage = pending ?? { sessions, requestId: crypto.randomUUID(), paymentReceived: true };
+      action ??= { sessions, requestId: crypto.randomUUID(), paymentReceived: true };
       sessionStorage.setItem(key, JSON.stringify(action));
       setPending(action);
       const issued = await api(path, StaffPackageSchema, { method: 'POST', body: JSON.stringify(action) }, token);
-      sessionStorage.removeItem(key);
+      clearPurchase(key, action.requestId);
       setPending(null);
       setPaid(false);
       setMessage(`Выдан абонемент №${issued.id}`);
       reload();
     } catch (err) {
-      if (err instanceof ApiError && [400, 404, 409].includes(err.status)) {
-        sessionStorage.removeItem(key);
+      if (action && err instanceof ApiError && [400, 404, 409].includes(err.status)) {
+        clearPurchase(key, action.requestId);
         setPending(null);
         setPaid(false);
       }
