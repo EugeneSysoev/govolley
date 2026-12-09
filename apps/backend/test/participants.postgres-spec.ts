@@ -60,6 +60,9 @@ describe('Staff participants over HTTP with PostgreSQL', () => {
   });
   afterAll(async () => {
     if (db) {
+      await db.skillLevelChange.deleteMany({
+        where: { learnerId: { in: userIds } },
+      });
       await db.training.deleteMany({ where: { id: { in: trainingIds } } });
       await db.user.deleteMany({ where: { id: { in: userIds } } });
     }
@@ -96,6 +99,207 @@ describe('Staff participants over HTTP with PostgreSQL', () => {
     });
     return { learner, t, booking, path: `/api/training/${t.id}/participants` };
   }
+  it('changes the learner level, leaving the paid booking and verification intact', async () => {
+    const coach = await account('COACH');
+    const { learner, booking, path } = await fixture();
+    const paid = await db.booking.update({
+      where: { id: booking.id },
+      data: { cashReceived: true },
+    });
+    await request(server)
+      .patch(`/api/users/${learner.id}/skill-level`)
+      .auth(coach.token, { type: 'bearer' })
+      .send({
+        requestId: randomUUID(),
+        skillLevel: 'ADVANCED',
+        reason: 'Проверка техники',
+      })
+      .expect(200);
+    const profile = await request(server)
+      .get('/api/users/profile')
+      .auth(learner.token, { type: 'bearer' })
+      .expect(200);
+    expect(profile.body).toMatchObject({
+      skillLevel: 'ADVANCED',
+      isLevelVerified: false,
+    });
+    const list = await request(server)
+      .get(path)
+      .auth(coach.token, { type: 'bearer' })
+      .expect(200);
+    expect(list.body).toMatchObject([
+      { user: { skillLevel: 'ADVANCED' }, paymentStatus: 'PAID' },
+    ]);
+    expect(await db.booking.findUnique({ where: { id: booking.id } })).toEqual(
+      paid,
+    );
+  });
+  function changeLevel(token: string, learnerId: number, body: object) {
+    return request(server)
+      .patch(`/api/users/${learnerId}/skill-level`)
+      .auth(token, { type: 'bearer' })
+      .send(body);
+  }
+
+  it('serializes duplicate changes and keeps an attributed history across corrections and stale retries', async () => {
+    const coach = await account('COACH');
+    const admin = await account('ADMIN');
+    const learner = await account();
+    const first = {
+      requestId: randomUUID(),
+      skillLevel: 'INTERMEDIATE',
+      reason: '  Уверенная подача  ',
+    };
+    const second = {
+      requestId: randomUUID(),
+      skillLevel: 'ADVANCED',
+      reason: 'Проверка на игре',
+    };
+    const before = Date.now();
+    const assign = () =>
+      changeLevel(admin.token, learner.id, first).expect(200);
+    await Promise.all([assign(), assign()]);
+    await changeLevel(coach.token, learner.id, second).expect(200);
+    const replay = await assign();
+    expect(replay.body).toEqual({ skillLevel: 'ADVANCED' });
+    await changeLevel(admin.token, learner.id, {
+      ...first,
+      reason: 'Другая причина',
+    }).expect(409);
+    await changeLevel(admin.token, learner.id, {
+      ...first,
+      requestId: randomUUID(),
+      skillLevel: 'BEGINNER',
+    }).expect(200);
+    const history = await db.skillLevelChange.findMany({
+      where: { learnerId: learner.id },
+      orderBy: { id: 'asc' },
+    });
+    expect(history).toMatchObject([
+      {
+        actorId: admin.id,
+        oldLevel: 'BEGINNER',
+        newLevel: 'INTERMEDIATE',
+        reason: 'Уверенная подача',
+      },
+      {
+        actorId: coach.id,
+        oldLevel: 'INTERMEDIATE',
+        newLevel: 'ADVANCED',
+        reason: second.reason,
+      },
+      { actorId: admin.id, oldLevel: 'ADVANCED', newLevel: 'BEGINNER' },
+    ]);
+    for (const entry of history) {
+      expect(entry.createdAt.getTime()).toBeGreaterThanOrEqual(before - 1000);
+      expect(entry.createdAt.getTime()).toBeLessThanOrEqual(Date.now() + 1000);
+    }
+  });
+
+  it('checks current authority, protected fields and mandatory onboarding before changing a level', async () => {
+    const coach = await account('COACH');
+    const learner = await account();
+    const change = {
+      requestId: randomUUID(),
+      skillLevel: 'ADVANCED',
+      reason: 'На тренировке',
+    };
+    await db.user.update({
+      where: { id: learner.id },
+      data: { skillLevel: 'NOT_SET' },
+    });
+    await request(server)
+      .patch(`/api/users/${learner.id}/skill-level`)
+      .send(change)
+      .expect(401);
+    await changeLevel(learner.token, learner.id, change).expect(403);
+    await request(server)
+      .patch('/api/users/profile')
+      .auth(learner.token, { type: 'bearer' })
+      .send({ skillLevel: 'ADVANCED' })
+      .expect(400);
+    await changeLevel(coach.token, learner.id, change).expect(409);
+    const onboarding = () =>
+      request(server)
+        .patch('/api/users/complete-onboarding')
+        .auth(learner.token, { type: 'bearer' })
+        .send({ answers: [1, 1, 1, 1, 1] });
+    await onboarding().expect(200);
+    for (const invalid of [
+      { skillLevel: 'NOT_SET' },
+      { reason: '   ' },
+      { actorId: learner.id },
+      { isLevelVerified: true },
+      { requestId: 'invalid' },
+    ]) {
+      await changeLevel(coach.token, learner.id, {
+        ...change,
+        ...invalid,
+      }).expect(400);
+    }
+    await changeLevel(coach.token, learner.id, change).expect(200);
+    await onboarding().expect(409);
+    await db.user.update({ where: { id: coach.id }, data: { role: 'USER' } });
+    await changeLevel(coach.token, learner.id, {
+      ...change,
+      requestId: randomUUID(),
+      skillLevel: 'BEGINNER',
+    }).expect(403);
+    expect(
+      await db.user.findUnique({ where: { id: learner.id } }),
+    ).toMatchObject({ skillLevel: 'ADVANCED' });
+    expect(
+      await db.skillLevelChange.count({ where: { learnerId: learner.id } }),
+    ).toBe(1);
+  });
+
+  it('retains an existing place but checks the current level for a new booking and a rebooking after cancellation', async () => {
+    const staff = await account('ADMIN');
+    const learner = await account();
+    async function group(targetLevel: 'BEGINNER' | 'INTERMEDIATE') {
+      const training = await db.training.create({
+        data: {
+          title: 'Future group',
+          date: new Date('2026-11-10'),
+          startTime: '07:00',
+          endTime: '09:00',
+          targetLevel,
+        },
+      });
+      trainingIds.push(training.id);
+      return training.id;
+    }
+    const trainingId = await group('BEGINNER');
+    const book = (id: number) =>
+      request(server)
+        .post('/api/training/book')
+        .auth(learner.token, { type: 'bearer' })
+        .send({ trainingId: id, requestId: randomUUID() });
+    await book(trainingId).expect(201);
+    const existing = await db.booking.findFirstOrThrow({
+      where: { trainingId, userId: learner.id },
+    });
+    await changeLevel(staff.token, learner.id, {
+      requestId: randomUUID(),
+      skillLevel: 'INTERMEDIATE',
+      reason: 'Перевод в следующую группу',
+    }).expect(200);
+    expect(await db.booking.findUnique({ where: { id: existing.id } })).toEqual(
+      existing,
+    );
+    await book(await group('BEGINNER')).expect(409);
+    await book(await group('INTERMEDIATE')).expect(201);
+    await request(server)
+      .post('/api/training/unbook')
+      .auth(learner.token, { type: 'bearer' })
+      .send({ trainingId, bookingId: existing.id })
+      .expect(201);
+    await book(trainingId).expect(409);
+    expect(await db.booking.findMany({ where: { trainingId } })).toMatchObject([
+      { id: existing.id, status: 'CANCELLED' },
+    ]);
+  });
+
   it('allows a coach to select a learner on another coach group without exposing accounting credentials', async () => {
     const coach = await account('COACH');
     const { learner, path, booking } = await fixture();

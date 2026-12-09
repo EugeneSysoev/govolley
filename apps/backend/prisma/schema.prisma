@@ -58,6 +58,8 @@ model User {
   bookings        Booking[]
   authSessions    AuthSession[]
   bookingAudits   BookingAudit[]
+  levelChanges    SkillLevelChange[] @relation("Learner")
+  levelsAssigned  SkillLevelChange[] @relation("Actor")
   notifications   Notification[]
 
   createdAt       DateTime      @default(now())
@@ -178,4 +180,20 @@ model Notification {
 
   @@unique([bookingId, kind])
   @@index([status, nextAttemptAt, leaseUntil])
+}
+
+model SkillLevelChange {
+  id        Int        @id @default(autoincrement())
+  learnerId Int
+  learner   User       @relation("Learner", fields: [learnerId], references: [id], onDelete: Restrict)
+  actorId   Int
+  actor     User       @relation("Actor", fields: [actorId], references: [id], onDelete: Restrict)
+  requestId String     @db.Uuid
+  oldLevel  SkillLevel
+  newLevel  SkillLevel
+  reason    String
+  createdAt DateTime   @default(now())
+
+  @@unique([actorId, requestId])
+  @@index([learnerId, id])
 }
