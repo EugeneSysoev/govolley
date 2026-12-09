@@ -22,14 +22,22 @@ it.each(['success', 'conflict'])('keeps purchase B retryable when a delayed %s f
 
   const view = render(<StaffPackagesPage />);
   async function select(id: string) {
-    fireEvent.change(await screen.findByRole('combobox', { name: 'Ученик' }), { target: { value: id } });
+    const students = await screen.findByRole('combobox', { name: 'Ученик' });
+    await act(async () => {
+      fireEvent.change(students, { target: { value: id } });
+    });
   }
   async function buy() {
     fireEvent.click(await screen.findByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: 'Выдать абонемент' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Выдать абонемент' }));
+    });
   }
   async function retry() {
-    fireEvent.click(await screen.findByRole('button', { name: 'Повторить подтверждение' }));
+    const confirmButton = await screen.findByRole('button', { name: 'Повторить подтверждение' });
+    await act(async () => {
+      fireEvent.click(confirmButton);
+    });
   }
   await select('1');
   await buy();
