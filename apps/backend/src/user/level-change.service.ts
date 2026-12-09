@@ -44,7 +44,14 @@ export class LevelChangeService {
         throw new ConflictException('Этот уровень уже установлен');
       await tx.user.update({ where: { id: learnerId }, data: { skillLevel } });
       await tx.skillLevelChange.create({
-        data: { actorId, learnerId, requestId, oldLevel, newLevel: skillLevel, reason },
+        data: {
+          actorId,
+          learnerId,
+          requestId,
+          oldLevel,
+          newLevel: skillLevel,
+          reason,
+        },
       });
       return skillLevel;
     });

@@ -67,7 +67,7 @@ export default function ParticipantsPage() {
     <p className="text-white/60">{SCHOOL_TIME_LABEL}</p>
     {error && <p role="alert" className="text-red-400">{error}</p>}
     {loading ? <p>Загрузка участников...</p> : participants.length === 0 ? <p>Пока нет записей</p> : <>
-      <label className="block">Ученик<select aria-label="Ученик" value={selectedId ?? ''} onChange={(e) => setSelectedId(Number(e.target.value))} className="block bg-black border border-white/40 p-3 w-full mt-2">
+      <label className="block">Ученик<select aria-label="Ученик" disabled={saving} value={selectedId ?? ''} onChange={(e) => setSelectedId(Number(e.target.value))} className="block bg-black border border-white/40 p-3 w-full mt-2">
         {participants.map((item) => <option key={item.id} value={item.id}>{name(item.user)} · запись #{item.id}{item.status === 'CANCELLED' ? ' · отменена' : ''}</option>)}
       </select></label>
       {selected && <section className="space-y-5 rounded-2xl border border-white/20 p-6">
@@ -80,6 +80,7 @@ export default function ParticipantsPage() {
             <select aria-label="Новый уровень" value={level} onChange={(event) => setLevel(event.target.value)} className="block bg-black border border-white/40 p-3 mt-2">
               {AssignedLevelSchema.options.map((value) => <option key={value} value={value}>{LEVEL_LABELS[value]}</option>)}
             </select>
+            <span className="block text-sm text-white/60 mt-2">Изменение уровня действует для новых записей. Текущие записи и оплата сохраняются.</span>
           </label>
         )}
         <label className="block">Посещение<select aria-label="Посещение" value={attendance} onChange={(e) => setAttendance(e.target.value)} className="block bg-black border border-white/40 p-3 mt-2">
@@ -93,7 +94,7 @@ export default function ParticipantsPage() {
           <button disabled={saving || !reason.trim() || cash === selected.cashReceived} onClick={() => void save('CASH_PAYMENT')} className="border px-4 py-3 disabled:opacity-40">Сохранить оплату</button>
         </div>
         <p className="text-sm text-white/60">Неявка и поздняя отмена разовой записи не создают автоматический долг или штраф. Подтверждайте только фактически полученную оплату.</p>
-        <h3 className="text-xl">История изменений</h3>
+        <h3 className="text-xl">История посещения и оплаты</h3>
         {selected.history.length === 0 ? <p>Изменений пока нет</p> : <ol className="space-y-4">{selected.history.map((entry) => <li key={entry.id} className="border-t border-white/20 pt-3">
           <p>{entry.field === 'ATTENDANCE' ? 'Посещение' : 'Разовая оплата'}: {labels[entry.oldValue] ?? entry.oldValue} → {labels[entry.newValue] ?? entry.newValue}</p>
           <p>{entry.reason}</p><p className="text-sm text-white/60">{name(entry.actor)} · #{entry.actor.id} · {formatSchoolDate(entry.createdAt, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>

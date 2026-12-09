@@ -8,6 +8,11 @@ import { StaffRolesService } from './staff-roles.service.js';
 
 @Module({
   controllers: [UsersController, StaffRolesController],
-  providers: [LevelChangeService, UsersService, AvatarStorage, StaffRolesService],
+  providers: [
+    LevelChangeService,
+    UsersService,
+    AvatarStorage,
+    StaffRolesService,
+  ],
 })
 export class UserModule {}
